@@ -1,0 +1,119 @@
+version: 2
+
+seeds:
+  - name: lineage_demo_orders
+    description: "Synthetic orders for the column lineage demo; one row per order, with one unit price per order. All monetary amounts use the same illustrative currency."
+    columns:
+      - name: order_id
+        description: "Unique sample order identifier."
+        data_tests: [unique, not_null]
+      - name: order_date
+        description: "Date of the sample order."
+        data_tests: [not_null]
+      - name: quantity
+        description: "Number of units purchased on the order."
+        data_tests: [not_null]
+      - name: unit_price
+        description: "Price per unit before refunds; taxes, discounts, and shipping are excluded."
+        data_tests: [not_null]
+
+  - name: lineage_demo_refunds
+    description: "Synthetic refund transactions. Order 1001 has two partial refunds, order 1002 is fully refunded, and orders 1003 and 1004 have no refunds."
+    columns:
+      - name: refund_id
+        description: "Unique sample refund transaction identifier."
+        data_tests: [unique, not_null]
+      - name: order_id
+        description: "Order receiving the refund; multiple refunds may reference one order."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('lineage_demo_orders')
+                field: order_id
+      - name: refund_amount
+        description: "Positive amount refunded by this transaction, in the same currency as unit_price."
+        data_tests: [not_null]
+
+models:
+  - name: stg_lineage_orders
+    description: "Typed sample orders. Grain: one row per order_id."
+    columns:
+      - name: order_id
+        description: "Order identifier cast from lineage_demo_orders.order_id."
+        data_tests: [unique, not_null]
+      - name: order_date
+        description: "Order date cast from lineage_demo_orders.order_date."
+      - name: quantity
+        description: "Purchased units cast from lineage_demo_orders.quantity. Input to gross_revenue."
+        data_tests: [not_null]
+      - name: unit_price
+        description: "Per-unit price cast to fixed-point decimal from lineage_demo_orders.unit_price. Input to gross_revenue."
+        data_tests: [not_null]
+
+  - name: stg_lineage_refunds
+    description: "Typed sample refunds. Grain: one row per refund_id."
+    columns:
+      - name: refund_id
+        description: "Refund transaction identifier cast from lineage_demo_refunds.refund_id."
+        data_tests: [unique, not_null]
+      - name: order_id
+        description: "Order receiving this refund."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_lineage_orders')
+                field: order_id
+      - name: refund_amount
+        description: "Refund transaction amount cast from lineage_demo_refunds.refund_amount."
+        data_tests: [not_null]
+
+  - name: int_lineage_order_revenue
+    description: "Gross revenue before refunds. Grain: one row per order_id."
+    columns:
+      - name: order_id
+        description: "Order identifier passed through from stg_lineage_orders."
+        data_tests: [unique, not_null]
+      - name: order_date
+        description: "Order date passed through from stg_lineage_orders."
+      - name: quantity
+        description: "Units passed through from stg_lineage_orders.quantity."
+      - name: unit_price
+        description: "Price passed through from stg_lineage_orders.unit_price."
+      - name: gross_revenue
+        description: "stg_lineage_orders.quantity multiplied by stg_lineage_orders.unit_price."
+        data_tests: [not_null]
+
+  - name: int_lineage_refunds_by_order
+    description: "Refund transactions summed to one row per refunded order, preventing join fanout in the final mart."
+    columns:
+      - name: order_id
+        description: "Grouping key from stg_lineage_refunds.order_id."
+        data_tests: [unique, not_null]
+      - name: refund_amount
+        description: "Sum of stg_lineage_refunds.refund_amount for this order."
+        data_tests: [not_null]
+
+  - name: fct_lineage_net_revenue
+    description: "Column lineage demonstration mart. Grain: one row per order. Net revenue is gross revenue less all sample refunds, attributed to the original order date. This is synthetic demo data, not a governed accounting metric."
+    columns:
+      - name: order_id
+        description: "Order identifier from int_lineage_order_revenue; left join key to refunds."
+        data_tests: [unique, not_null]
+      - name: order_date
+        description: "Original order date from stg_lineage_orders via int_lineage_order_revenue."
+        data_tests: [not_null]
+      - name: quantity
+        description: "Purchased units from lineage_demo_orders via stg_lineage_orders and int_lineage_order_revenue."
+      - name: unit_price
+        description: "Per-unit price from lineage_demo_orders via stg_lineage_orders and int_lineage_order_revenue."
+      - name: gross_revenue
+        description: "quantity times unit_price, calculated in int_lineage_order_revenue."
+        data_tests: [not_null]
+      - name: refund_amount
+        description: "Order-level sum from int_lineage_refunds_by_order.refund_amount; missing refunds become zero."
+        data_tests: [not_null]
+      - name: net_revenue
+        description: "int_lineage_order_revenue.gross_revenue minus coalesce(int_lineage_refunds_by_order.refund_amount, 0). Trace this column to quantity, unit_price, and individual refund amounts."
+        data_tests: [not_null]

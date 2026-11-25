@@ -1,0 +1,126 @@
+version: 2
+
+seeds:
+  - name: jinja_workshop_tickets
+    description: Seven synthetic ticket lines including mixed-case channels, cancellation, and a fully discounted ticket.
+    config:
+      schema: "{{ target.schema }}"
+      tags: [jinja_workshop]
+      column_types:
+        ticket_id: varchar
+        visit_date: date
+        channel: varchar
+        quantity: integer
+        unit_price: number(12,2)
+        discount_pct: number(5,2)
+        status: varchar
+    columns:
+      - name: ticket_id
+        description: Unique synthetic ticket-line identifier.
+        data_tests: [unique, not_null]
+
+sources:
+  - name: jinja_workshop
+    description: Lab-only source pointing to a dbt-owned seed; real production sources are loaded by ingestion.
+    database: "{{ target.database }}"
+    schema: "{{ target.schema }}"
+    tables:
+      - name: tickets
+        identifier: jinja_workshop_tickets
+        description: Seven deterministic fixture rows in the current target schema.
+
+models:
+  - name: jw_stg_tickets
+    description: One row per ticket line, including cancelled lines. Standardizes types and text without silently discarding records.
+    columns:
+      - name: ticket_id
+        description: Ticket-line primary key.
+        data_tests: [unique, not_null]
+      - name: visit_date
+        description: Scheduled visit date.
+        data_tests: [not_null]
+      - name: channel
+        description: Normalized purchase channel; the allowed set is a stable mart schema contract.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [online, gate, partner]
+      - name: quantity
+        description: Number of admissions on the ticket line.
+        data_tests: [not_null]
+      - name: unit_price
+        description: Gross price per admission in the labelled currency.
+        data_tests: [not_null]
+      - name: discount_pct
+        description: Discount percent from zero to one hundred.
+        data_tests: [not_null]
+      - name: status
+        description: Normalized ticket status. Only paid rows contribute revenue.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [paid, cancelled]
+
+  - name: jw_int_ticket_revenue
+    description: One row per paid ticket line, including free admissions. Monetary amounts are rounded per line to two decimals.
+    columns:
+      - name: ticket_id
+        description: Paid ticket-line primary key.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('jw_stg_tickets')
+                field: ticket_id
+      - name: visit_date
+        description: Scheduled visit date.
+      - name: channel
+        description: Normalized purchase channel.
+      - name: quantity
+        description: Paid or fully discounted admissions.
+      - name: unit_price
+        description: Gross unit price before discounts.
+      - name: discount_pct
+        description: Percentage deducted from gross line revenue.
+      - name: status
+        description: Always paid at this layer.
+      - name: gross_revenue
+        description: Quantity times unit price before discounts.
+      - name: discount_amount
+        description: Gross line revenue times discount percent divided by one hundred.
+      - name: net_revenue
+        description: Revenue after discount, rounded at ticket-line grain.
+        data_tests: [not_null]
+
+  - name: jw_mart_daily_revenue
+    description: One row per visit date with paid tickets. Revenue excludes cancellations and includes zero-revenue admissions in the per-admission denominator.
+    columns:
+      - name: visit_date
+        description: Daily mart primary key.
+        data_tests: [unique, not_null]
+      - name: paid_ticket_count
+        description: Number of paid ticket lines, not admission count.
+      - name: admissions
+        description: Sum of quantities on paid lines, including fully discounted admissions.
+      - name: gross_revenue
+        description: Sum of gross paid-line revenue.
+      - name: discount_amount
+        description: Sum of discounts on paid lines.
+      - name: net_revenue
+        description: Sum of paid-line revenue after discounts.
+        data_tests: [not_null]
+      - name: online_revenue
+        description: Net revenue attributed to online purchases.
+      - name: gate_revenue
+        description: Net revenue attributed to gate purchases.
+      - name: partner_revenue
+        description: Net revenue attributed to partner purchases.
+      - name: revenue_per_admission
+        description: Net revenue divided by admissions; null if denominator is zero.
+      - name: currency_code
+        description: Non-sensitive label from jw_currency, default USD. This does not perform currency conversion.
+      - name: deployment_label
+        description: Non-sensitive DBT_JW_DEPLOYMENT environment label, default workshop.

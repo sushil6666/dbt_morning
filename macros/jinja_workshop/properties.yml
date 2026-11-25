@@ -1,0 +1,42 @@
+version: 2
+
+macros:
+  - name: jw_sql_literal
+    description: Escapes a non-secret string as a Snowflake SQL literal. Rejects nonstrings; identifiers require separate handling. Not a substitute for bound parameters in applications.
+    arguments:
+      - name: value
+        type: string
+        description: Trusted non-sensitive label, with embedded apostrophes escaped.
+  - name: jw_normalize_text
+    description: Emits SQL that trims, lowercases, and converts empty text to null.
+    arguments:
+      - name: expression
+        type: string
+        description: Trusted SQL expression, not a literal value.
+  - name: jw_safe_divide
+    description: Emits fractional division, returning SQL null for null or zero denominators.
+    arguments:
+      - name: numerator
+        type: string
+        description: Trusted numeric SQL expression.
+      - name: denominator
+        type: string
+        description: Trusted numeric SQL expression.
+  - name: jw_channels
+    description: Returns the stable ordered list online, gate, partner as a native Jinja list; not a SQL fragment.
+  - name: jw_staging_projection
+    description: Emits the seven-column typed ticket staging contract from a closed, reviewed mapping.
+  - name: jw_channel_revenue
+    description: Emits comma-separated conditional sums with stable aliases and validated channel names. Does not query warehouse data during compilation.
+    arguments:
+      - name: amount_expression
+        type: string
+        description: Trusted numeric SQL expression to aggregate.
+      - name: channel_expression
+        type: string
+        description: Trusted channel SQL expression; defaults to channel.
+      - name: channels
+        type: list
+        description: Optional nonempty unique subset of jw_channels; defaults to the complete stable contract.
+  - name: jw_inspect_mart
+    description: Read-only run-operation demonstration of execute, run_query, result guarding, and non-sensitive logging. Build the workshop first.

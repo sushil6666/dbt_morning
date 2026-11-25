@@ -1,0 +1,8 @@
+ticket_id,visit_date,channel,quantity,unit_price,discount_pct,status
+T001,2025-10-01, Online ,2,50,10,paid
+T002,2025-10-01,GATE,1,40,0,paid
+T003,2025-10-01,partner,3,30,0,paid
+T004,2025-10-01,online,1,100,0,cancelled
+T005,2025-10-02,online,1,60,25,paid
+T006,2025-10-02,gate,2,25,0,paid
+T007,2025-10-02,partner,1,20,100,paid

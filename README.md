@@ -18,6 +18,10 @@ dbt build
 
 ```
 
+## Jinja and macro workshop
+
+For a self-contained, eight-topic Snowflake lab with synthetic tickets, staging/intermediate/mart models, reusable macros, tests, debugging steps, and anti-pattern exercises, start with [the runnable Jinja workshop](docs/jinja_workshop.md).
+
 ---
 
 ## Project Structure
